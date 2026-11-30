@@ -1,0 +1,20 @@
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const match = readFileSync(path.join(root, 'apps/flutter/pubspec.yaml'), 'utf8').match(/^version: (\d+\.\d+\.\d+)\+(\d+)$/m);
+if (!match) throw new Error('앱 버전 형식이 잘못됐습니다.');
+const [, version, buildNumber] = match;
+const android = path.join(root, 'dist/android', version);
+const ios = path.join(root, 'dist/ios', version);
+mkdirSync(android, { recursive: true });
+mkdirSync(ios, { recursive: true });
+const aab = `wonju-bus-${version}.aab`;
+cpSync(path.join(root, 'apps/flutter/build/app/outputs/bundle/release/app-release.aab'), path.join(android, aab));
+cpSync(path.join(root, 'apps/flutter/build/ios/archive/Runner.xcarchive'), path.join(ios, 'Runner.xcarchive'), { recursive: true, force: true });
+const sums = [`wonju-bus-${version}.apk`, aab].map((file) => `${createHash('sha256').update(readFileSync(path.join(android, file))).digest('hex')}  ${file}`).join('\n');
+writeFileSync(path.join(android, 'SHA256SUMS.txt'), sums + '\n');
+writeFileSync(path.join(ios, 'BUILD-INFO.json'), JSON.stringify({version, buildNumber: Number(buildNumber), bundleId:'com.hellodoing.wonjubus', signed:false, uploadStatus:'held-by-user', note:'HelloDoing 조직 계정 등록 후 서명하여 IPA를 내보내야 합니다.'}, null, 2) + '\n');
+console.log(`스토어 준비 산출물: ${android}\n서명 전 iOS 아카이브: ${ios}`);

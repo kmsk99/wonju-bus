@@ -15,7 +15,8 @@
     "check": "pnpm lint && pnpm test && pnpm build",
     "build:apk": "cd apps/flutter && flutter build apk --release && cd ../.. && node scripts/package-android-release.mjs",
     "test:logic": "pnpm --filter @wonju-bus/crawl exec ts-node --project ../../scripts/tsconfig.tests.json ../../scripts/test-schedules.ts",
-    "holidays:sync": "pnpm --filter @wonju-bus/crawl exec ts-node --project ../../scripts/tsconfig.tests.json ../../scripts/sync-holidays.ts"
+    "holidays:sync": "pnpm --filter @wonju-bus/crawl exec ts-node --project ../../scripts/tsconfig.tests.json ../../scripts/sync-holidays.ts",
+    "build:stores": "cd apps/flutter && flutter build apk --release && flutter build appbundle --release && flutter build ipa --release --no-codesign && cd ../.. && node scripts/package-android-release.mjs && node scripts/package-store-builds.mjs"
   },
   "pnpm": {
     "overrides": {

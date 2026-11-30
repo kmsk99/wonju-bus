@@ -20,7 +20,10 @@ const metadata = {
   sizeBytes: statSync(source).size, sha256,
   url: `https://github.com/kmsk99/wonju-bus/releases/download/android-v${version}/${fileName}`,
 };
-const config = path.join(root, 'apps/site/src/shared/config');
-mkdirSync(config, { recursive: true });
-writeFileSync(path.join(config, 'android-release.json'), JSON.stringify(metadata, null, 2) + '\n');
-console.log(`APK 및 체크섬: ${folder}\n웹 다운로드 정보: ${version} (${buildNumber})`);
+writeFileSync(path.join(folder, 'release.json'), JSON.stringify(metadata, null, 2) + '\n');
+// Only expose the new download after the GitHub asset is actually published.
+if (process.argv.includes('--publish-metadata')) {
+  const config = path.join(root, 'apps/site/src/shared/config');
+  writeFileSync(path.join(config, 'android-release.json'), JSON.stringify(metadata, null, 2) + '\n');
+}
+console.log(`APK 및 체크섬: ${folder} (${version}+${buildNumber})`);
