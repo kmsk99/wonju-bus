@@ -1,6 +1,6 @@
 # 원주버스 1.2.0+5
 
-2026-11-30. 첫 스토어 출시 버전입니다. Android는 Play Console HelloDoing 조직 계정, iOS는 개인 Apple 계정(팀 SX2JHVVA6A)으로 제출합니다. 앱 ID는 `com.hellodoing.wonjubus`입니다.
+2026-11-30. 첫 스토어 출시 버전입니다. Android는 Play Console HelloDoing 조직 계정, iOS는 개인 Apple 계정(팀 CH4M43WR9P, iPhone 전용)으로 제출합니다. 두 스토어 모두 2026-11-30 심사에 제출했습니다. 앱 ID는 `com.hellodoing.wonjubus`입니다.
 
 ## 점검과 개선
 

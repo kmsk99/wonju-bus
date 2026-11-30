@@ -17,7 +17,8 @@
 ## 1.2.0+5 (스토어 제출)
 
 - [릴리스 노트](release-1.2.0.md): 공통 검색 규칙, 즐겨찾기 우선 홈, 다음 출발 우선 상세, 다크 모드, 새 아이콘, `/privacy`·`/support`
-- Android: Play Console HelloDoing 조직 계정. iOS: 개인 Apple 계정(팀 SX2JHVVA6A)
+- 2026-11-30 심사 제출. Google Play: HelloDoing 조직 계정 프로덕션, 대한민국, 100% 출시(관리형 게시 꺼짐, 승인 시 자동 공개). App Store: 개인 계정 팀 CH4M43WR9P, 앱 ID 6840844842, 대한민국, 무료, iPhone 전용, 승인 후 자동 출시
+- 원주시 ITS는 GitHub Actions 러너에서 연결이 거의 실패합니다(해외 IP 차단 추정). 국내 환경에서는 정상 응답하며, 2026-11-30 데이터는 로컬 `pnpm crawl:publish`로 갱신했습니다
 - 1.1.0+4는 공개하지 않았고 1.2.0+5에 포함됩니다([1.1.0 기록](release-1.1.0.md))
 
 ## 제약과 후속 과제
