@@ -13,8 +13,12 @@ for (const [file, route] of Object.entries(snapshot)) {
   assert.ok(route.routeInfo.routeNumber && route.operationInfo.length > 0, file);
 }
 const release = JSON.parse(read('apps/site/src/shared/config/android-release.json'));
-assert.ok(read('apps/flutter/pubspec.yaml').includes(`version: ${release.version}+${release.buildNumber}`), '앱 버전과 다운로드 정보가 다릅니다. pnpm build:apk를 실행하세요.');
+const current = read('apps/flutter/pubspec.yaml').match(/^version: (\d+\.\d+\.\d+)\+(\d+)$/m);
+assert.ok(current, 'Flutter 버전 형식이 잘못됐습니다.');
+assert.ok(Number(current[2]) >= release.buildNumber, '공개 APK보다 빌드 번호가 낮습니다.');
+if (Number(current[2]) === release.buildNumber) assert.equal(current[1], release.version);
 assert.equal(release.url, `https://github.com/kmsk99/wonju-bus/releases/download/android-v${release.version}/wonju-bus-${release.version}.apk`);
 assert.match(release.sha256, /^[a-f0-9]{64}$/);
 assert.ok(release.sizeBytes > 0);
+assert.equal(read('apps/site/public/data/snapshot-meta.json'), read('apps/flutter/assets/data/snapshot-meta.json'));
 console.log(`프로젝트 검증 통과: ${Object.keys(snapshot).length}개 시간표, Android ${release.version}+${release.buildNumber}`);

@@ -31,6 +31,10 @@ async function main() {
       const destination = path.join(repoRoot, relative);
       fs.mkdirSync(destination, { recursive: true });
       fs.copyFileSync(path.join(staging, 'snapshot.json'), path.join(destination, 'snapshot.json'));
+      fs.writeFileSync(path.join(destination, 'snapshot-meta.json'), JSON.stringify({
+        checkedAt: new Date().toISOString(), routeCount: summary.successfulRoutes,
+        source: 'http://its.wonju.go.kr/bus/bus04.do',
+      }, null, 2) + '\n');
     }
     console.log(`${summary.successfulRoutes}개 시간표 검증 및 웹·Flutter 동기화 완료`);
   } finally {
