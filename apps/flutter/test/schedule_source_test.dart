@@ -75,6 +75,30 @@ void main() {
     );
     expect((await source.load()).keys, ['wonju-bus-1.json']);
   });
+  test(
+    'offline cache keeps source verification date rather than pretending to be current',
+    () async {
+      final online = ScheduleSource(
+        client: MockClient(
+          (_) async => http.Response(
+            snapshot('2'),
+            200,
+            headers: {
+              'content-type': 'application/json; charset=utf-8',
+              'x-schedule-checked-at': '2026-10-28T00:00:00Z',
+            },
+          ),
+        ),
+      );
+      final result = await online.loadResult();
+      expect(result.origin, ScheduleOrigin.online);
+      final cached = await ScheduleSource(
+        client: MockClient((_) async => throw Exception('offline')),
+      ).loadResult();
+      expect(cached.origin, ScheduleOrigin.cache);
+      expect(cached.checkedAt, DateTime.parse('2026-10-28T00:00:00Z'));
+    },
+  );
   test('rejects empty or malformed schedules', () {
     expect(() => ScheduleSource.decode('{}'), throwsFormatException);
     expect(

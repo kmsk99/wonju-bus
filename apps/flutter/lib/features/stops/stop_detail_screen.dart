@@ -1,691 +1,390 @@
+import '../../widgets/ko_text.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
-
 import '../../app_routes.dart';
 import '../../data/bus_repository.dart';
-import '../../widgets/live_clock.dart';
-import '../../widgets/waiting_time_chip.dart';
-
-enum StopDetailTab { all, from, to }
+import '../../data/favorites.dart';
+import '../../data/holiday_calendar.dart';
+import '../../data/schedule_directory.dart';
+import '../../models/bus_models.dart';
+import '../../utils/route_timetable.dart';
+import '../../widgets/favorite_button.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/time_format.dart';
+import '../../widgets/load_state.dart';
+import '../../widgets/route_badge.dart';
+import '../../widgets/schedule_status.dart';
+import '../routes/bus_detail_screen.dart';
 
 class StopDetailScreen extends StatefulWidget {
-  const StopDetailScreen({super.key, required this.stopName});
-
+  const StopDetailScreen({
+    super.key,
+    required this.stopName,
+    this.repository,
+    this.initialDay = 0,
+  });
   final String stopName;
-
+  final BusRepository? repository;
+  final int initialDay;
   @override
   State<StopDetailScreen> createState() => _StopDetailScreenState();
 }
 
-class _StopDetailScreenState extends State<StopDetailScreen> {
-  final _repository = BusRepository.instance;
-  late Future<_StopDetailViewData> _dataFuture;
+class _StopDetailScreenState extends State<StopDetailScreen>
+    with WidgetsBindingObserver {
+  late final _repository = widget.repository ?? BusRepository.instance;
+  late Future<List<BusData>> _future;
   Timer? _timer;
-  StopDetailTab _activeTab = StopDetailTab.all;
-
+  int _day = 0;
+  bool _remaining = true;
   @override
   void initState() {
     super.initState();
-    _dataFuture = _loadData();
-    _timer = Timer.periodic(const Duration(minutes: 1), (_) => _refresh());
+    WidgetsBinding.instance.addObserver(this);
+    Favorites.instance.load();
+    _day = widget.initialDay;
+    _future = _repository.loadAllBusData();
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _reload();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
 
-  Future<_StopDetailViewData> _loadData() async {
-    final stopName = widget.stopName;
-    final departureRoutes = await _repository.loadRoutesByTerminal(stopName);
-    final arrivalRoutes = await _repository.loadRoutesToTerminal(stopName);
-    final grouped = await _repository.groupDeparturesByRoute(
-      stopName,
-      isFromTerminal: _activeTab == StopDetailTab.all
-          ? null
-          : _activeTab == StopDetailTab.from,
-    );
-
-    final statuses = <String, bool>{};
-    for (final route in {...departureRoutes, ...arrivalRoutes}) {
-      statuses[route] = await _repository.isRouteOperatingToday(route);
-    }
-    return _StopDetailViewData(
-      operatesToday: statuses,
-      departureRoutes: departureRoutes,
-      arrivalRoutes: arrivalRoutes,
-      groupedDepartures: Map<String, GroupedDeparture>.from(grouped),
-    );
-  }
-
-  Future<void> _refresh() async {
+  Future<void> _reload({bool force = false}) async {
+    final future = () async {
+      if (force) await _repository.refresh();
+      return _repository.loadAllBusData();
+    }();
     setState(() {
-      _dataFuture = _loadData();
+      _future = future;
     });
-    await _dataFuture;
+    try {
+      await future;
+    } catch (_) {
+      /* Visible retry below. */
+    }
   }
 
+  void _openRoute(String route) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => BusDetailScreen(
+        routeNumber: route,
+        initialStop: widget.stopName,
+        initialDay: _day,
+        repository: _repository,
+      ),
+    ),
+  );
   @override
-  Widget build(BuildContext context) {
-    final stopName = widget.stopName.isEmpty ? '정류장 상세' : widget.stopName;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(stopName),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.home_outlined),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      // 긴 종점 이름은 줄여 보이고 전체 이름은 본문 제목에 있다.
+      title: Text(
+        widget.stopName,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      actions: [FavoriteButton(kind: 'stop', name: widget.stopName)],
+    ),
+    body: SafeArea(
+      child: FutureBuilder<List<BusData>>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (!snapshot.hasData &&
+              snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(semanticsLabel: '종점 시간표 불러오는 중'),
+            );
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: LoadState(
+                message: '시간표를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도하세요.',
+                onRetry: () => _reload(force: true),
+              ),
+            );
+          }
+          final buses = snapshot.data ?? [];
+          final directory = ScheduleDirectory(buses);
+          final routes = (directory.terminals[widget.stopName] ?? {}).toList()
+            ..sort(compareRoutes);
+          if (routes.isEmpty) {
+            return const Center(
+              child: LoadState(message: '이 종점의 시간표가 없습니다. 뒤로 돌아가 다시 검색해 주세요.'),
+            );
+          }
+          return _content(context, buses, routes);
+        },
+      ),
+    ),
+  );
+
+  Widget _content(
+    BuildContext context,
+    List<BusData> buses,
+    List<String> routes,
+  ) {
+    final colors = context.bus;
+    final now = DateTime.now();
+    final tomorrow = _day == 1;
+    final date = koreaDayStart(now).add(Duration(days: _day));
+    final remainingOnly = !tomorrow && _remaining;
+    final entries = <({String route, TimetableDeparture departure})>[];
+    for (final route in routes) {
+      final departures =
+          routeTimetable(
+                buses.where((bus) => routeKey(bus) == route).toList(),
+                date,
+              )
+              .where(
+                (d) =>
+                    d.stop == widget.stopName &&
+                    (!remainingOnly || !d.at.isBefore(now)),
+              )
+              .toList();
+      if (departures.isNotEmpty) {
+        entries.add((route: route, departure: departures.first));
+      }
+    }
+    entries.sort((a, b) => a.departure.at.compareTo(b.departure.at));
+    final listed = entries.map((e) => e.route).toSet();
+    final others = routes.where((r) => !listed.contains(r)).toList();
+    return RefreshIndicator(
+      onRefresh: () => _reload(force: true),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.place_outlined,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: KoText(
+                  '${widget.stopName} 출발',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final day in [0, 1])
+                ChoiceChip(
+                  label: Text(day == 0 ? '오늘' : '내일'),
+                  selected: _day == day,
+                  onSelected: (_) => setState(() => _day = day),
+                ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            child: Text(
+              dayLabel(date, dayOffset: _day),
+              style: TextStyle(fontSize: 14, color: colors.muted),
+            ),
+          ),
+          if (!tomorrow)
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('남은 출발만 보기'),
+              value: _remaining,
+              onChanged: (value) => setState(() => _remaining = value),
+            ),
+          const SizedBox(height: 8),
+          if (entries.isEmpty) ...[
+            const LoadState(
+              message: '표시할 출발 시간이 없습니다.\n날짜를 바꾸거나 전체 시간을 확인하세요.',
+            ),
+            if (remainingOnly)
+              OutlinedButton(
+                onPressed: () => setState(() => _remaining = false),
+                child: const Text('전체 시간 보기'),
+              ),
+          ],
+          for (final entry in entries)
+            _StopRow(
+              route: entry.route,
+              departure: entry.departure,
+              now: now,
+              tomorrow: tomorrow,
+              onTap: () => _openRoute(entry.route),
+            ),
+          if (others.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(
+              tomorrow ? '내일 출발이 없는 노선' : '이 조건에 출발이 없는 노선',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final route in others)
+                  OutlinedButton(
+                    onPressed: () => _openRoute(route),
+                    child: Text('$route번 시간표'),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+          KoText(
+            '시간표 기준이며 실시간 도착 정보가 아니에요. 방학·통학 운행은 노선별 비고와 원주시 공지를 확인하세요.',
+            style: TextStyle(fontSize: 14, color: colors.muted),
+          ),
+          const SizedBox(height: 8),
+          ScheduleStatus(
+            result: _repository.lastResult,
+            onRefresh: () => _reload(force: true),
+          ),
+          TextButton(
             onPressed: () => Navigator.pushNamedAndRemoveUntil(
               context,
               AppRoutes.home,
-              (route) => false,
+              (_) => false,
             ),
-            tooltip: '홈으로 이동',
+            child: const Text('홈으로 이동'),
           ),
         ],
       ),
-      body: SafeArea(
-        child: FutureBuilder<_StopDetailViewData>(
-          future: _dataFuture,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
+    );
+  }
+}
 
-            if (snapshot.hasError) {
-              return _ErrorState(
-                message: '정류장 정보를 불러오는 중 문제가 발생했습니다.',
-                onRetry: _refresh,
-              );
-            }
+/// 종점 상세의 한 줄: 노선 배지가 맨 앞, 그다음 시각과 남은 시간.
+class _StopRow extends StatelessWidget {
+  const _StopRow({
+    required this.route,
+    required this.departure,
+    required this.now,
+    required this.tomorrow,
+    required this.onTap,
+  });
+  final String route;
+  final TimetableDeparture departure;
+  final DateTime now;
+  final bool tomorrow;
+  final VoidCallback onTap;
 
-            final data = snapshot.data;
-            if (data == null ||
-                data.groupedDepartures.isEmpty &&
-                    data.departureRoutes.isEmpty &&
-                    data.arrivalRoutes.isEmpty) {
-              return const _EmptyState(message: '시간표 정보를 찾을 수 없습니다.');
-            }
-
-            return RefreshIndicator(
-              onRefresh: _refresh,
-              child: CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _StopHeader(stopName: stopName),
-                          const SizedBox(height: 16),
-                          _StopDetailTabs(
-                            activeTab: _activeTab,
-                            departureCount: data.departureRoutes.length,
-                            arrivalCount: data.arrivalRoutes.length,
-                            onChanged: (tab) {
-                              setState(() => _activeTab = tab);
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  _DepartureSection(activeTab: _activeTab, data: data),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      child: Text(
-                        '노선 목록',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.bus;
+    final past = !tomorrow && departure.at.isBefore(now);
+    final relative = tomorrow
+        ? null
+        : past
+        ? '출발 시각 지남'
+        : relativeDeparture(departure.at, now);
+    final dest = departure.destination.trim();
+    final hasDest = dest.isNotEmpty && dest != '-' && dest != departure.stop;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Card(
+        child: Semantics(
+          button: true,
+          excludeSemantics: true,
+          label:
+              '$route번, ${spokenTime(departure.time)}${hasDest ? ' $dest 방면' : ''} 출발${relative == null ? '' : ', $relative'}${departure.note.isEmpty ? '' : ', 비고 ${departure.note}'}',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 72),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: badgeAndBody(
+                        context,
+                        RouteBadge(route, large: true),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 10,
+                              children: [
+                                Text(
+                                  departure.time,
+                                  softWrap: false,
+                                  textScaler: capped(context),
+                                  style: TextStyle(
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.ink,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                if (relative != null)
+                                  Text(
+                                    relative,
+                                    softWrap: false,
+                                    textScaler: capped(context),
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: past
+                                          ? colors.muted
+                                          : Theme.of(
+                                              context,
+                                            ).colorScheme.primary,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            if (hasDest)
+                              KoText(
+                                '$dest 방면',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: colors.muted,
+                                ),
+                              ),
+                            if (departure.note.isNotEmpty)
+                              KoText(
+                                departure.note,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: colors.note,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),
-                  ),
-                  _RoutesSummarySection(data: data),
-                  const SliverToBoxAdapter(child: SizedBox(height: 24)),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _StopHeader extends StatelessWidget {
-  const _StopHeader({required this.stopName});
-
-  final String stopName;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(
-          stopName,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          '버스 시간표',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: Colors.grey.shade600,
-          ),
-        ),
-        const SizedBox(height: 12),
-        const LiveClock(),
-      ],
-    );
-  }
-}
-
-class _StopDetailTabs extends StatelessWidget {
-  const _StopDetailTabs({
-    required this.activeTab,
-    required this.departureCount,
-    required this.arrivalCount,
-    required this.onChanged,
-  });
-
-  final StopDetailTab activeTab;
-  final int departureCount;
-  final int arrivalCount;
-  final ValueChanged<StopDetailTab> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isCompact = constraints.maxWidth < 360;
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _TabChip(
-              label: '전체 시간표',
-              isActive: activeTab == StopDetailTab.all,
-              onTap: () => onChanged(StopDetailTab.all),
-              isCompact: isCompact,
-            ),
-            _TabChip(
-              label: '출발 노선 ($departureCount)',
-              isActive: activeTab == StopDetailTab.from,
-              onTap: () => onChanged(StopDetailTab.from),
-              isCompact: isCompact,
-            ),
-            _TabChip(
-              label: '반대 종점 노선 ($arrivalCount)',
-              isActive: activeTab == StopDetailTab.to,
-              onTap: () => onChanged(StopDetailTab.to),
-              isCompact: isCompact,
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _TabChip extends StatelessWidget {
-  const _TabChip({
-    required this.label,
-    required this.isActive,
-    required this.onTap,
-    this.isCompact = false,
-  });
-
-  final String label;
-  final bool isActive;
-  final VoidCallback onTap;
-  final bool isCompact;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: isCompact ? 16 : 20,
-          vertical: 12,
-        ),
-        decoration: BoxDecoration(
-          color: isActive
-              ? Theme.of(context).colorScheme.primary
-              : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isActive
-                ? Theme.of(context).colorScheme.primary
-                : Colors.grey.shade300,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            color: isActive ? Colors.white : Colors.black87,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DepartureSection extends StatelessWidget {
-  const _DepartureSection({required this.activeTab, required this.data});
-
-  final StopDetailTab activeTab;
-  final _StopDetailViewData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final entries =
-        data.groupedDepartures.entries.where((entry) {
-          if (activeTab == StopDetailTab.all) return true;
-          final isFromTerminal = entry.value.nextDeparture.isFromTerminal;
-          if (activeTab == StopDetailTab.from) return isFromTerminal;
-          if (activeTab == StopDetailTab.to) return !isFromTerminal;
-          return true;
-        }).toList()..sort((a, b) {
-          return a.value.nextDeparture.nextDepartureMinutes.compareTo(
-            b.value.nextDeparture.nextDepartureMinutes,
-          );
-        });
-
-    if (entries.isEmpty) {
-      return const SliverToBoxAdapter(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: _EmptyState(message: '오늘과 내일 남은 출발이 없습니다. 전체 시간표를 확인하세요.'),
-        ),
-      );
-    }
-
-    return SliverList(
-      delegate: SliverChildBuilderDelegate((context, index) {
-        final entry = entries[index];
-        final departure = entry.value.nextDeparture;
-        final summary = entry.value;
-        final isDepartureRoute = data.departureRoutes.contains(entry.key);
-        final isArrivalRoute = data.arrivalRoutes.contains(entry.key);
-
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            index == 0 ? 0 : 12,
-            16,
-            index == entries.length - 1 ? 16 : 0,
-          ),
-          child: _DepartureCard(
-            routeNumber: entry.key,
-            departure: departure,
-            summary: summary,
-            isDepartureRoute: isDepartureRoute,
-            isArrivalRoute: isArrivalRoute,
-          ),
-        );
-      }, childCount: entries.length),
-    );
-  }
-}
-
-class _DepartureCard extends StatelessWidget {
-  const _DepartureCard({
-    required this.routeNumber,
-    required this.departure,
-    required this.summary,
-    required this.isDepartureRoute,
-    required this.isArrivalRoute,
-  });
-
-  final String routeNumber;
-  final DepartureRecord departure;
-  final GroupedDeparture summary;
-  final bool isDepartureRoute;
-  final bool isArrivalRoute;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                routeNumber,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              WaitingTimeChip(
-                minutes: departure.nextDepartureMinutes,
-                isNextDay: departure.isNextDay,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (departure.tripIndex != null)
-                _infoChip('회차 ${departure.tripIndex}'),
-              _infoChip(departure.isFromTerminal ? '기점' : '경유'),
-              if (departure.note.isNotEmpty)
-                _infoChip('운행 참고: ${departure.note}'),
-              if (departure.category.isNotEmpty) _infoChip(departure.category),
-              if (isDepartureRoute && isArrivalRoute) _infoChip('출발 · 도착'),
-              if (isDepartureRoute && !isArrivalRoute) _infoChip('출발 노선'),
-              if (!isDepartureRoute && isArrivalRoute) _infoChip('반대 종점 노선'),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '출발 ${departure.departureTime}'
-                '${departure.isNextDay ? ' • 내일 출발' : ''}',
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Text(
-                summary.operatesToday
-                    ? (summary.remainingCount > 0
-                          ? '오늘 남은 운행: ${summary.remainingCount}회'
-                          : '오늘 운행 종료')
-                    : '오늘 미운행',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: summary.operatesToday
-                      ? Colors.green.shade700
-                      : Colors.grey.shade500,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _infoChip(String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1F3F8),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: Color(0xFF37474F),
-        ),
-      ),
-    );
-  }
-}
-
-class _RoutesSummarySection extends StatelessWidget {
-  const _RoutesSummarySection({required this.data});
-
-  final _StopDetailViewData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final routes = {...data.departureRoutes, ...data.arrivalRoutes}.toList()
-      ..sort((a, b) => a.compareTo(b));
-
-    if (routes.isEmpty) {
-      return const SliverToBoxAdapter(
-        child: _EmptyState(message: '노선 정보가 없습니다.'),
-      );
-    }
-
-    return SliverList(
-      delegate: SliverChildBuilderDelegate((context, index) {
-        final routeNumber = routes[index];
-        final summary = data.groupedDepartures[routeNumber];
-        final isDeparture = data.departureRoutes.contains(routeNumber);
-        final isArrival = data.arrivalRoutes.contains(routeNumber);
-        final operatesToday = data.operatesToday[routeNumber] ?? false;
-        final remaining = summary?.remainingCount ?? 0;
-
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            0,
-            16,
-            index == routes.length - 1 ? 16 : 12,
-          ),
-          child: _RouteSummaryCard(
-            routeNumber: routeNumber,
-            isDeparture: isDeparture,
-            isArrival: isArrival,
-            operatesToday: operatesToday,
-            remainingCount: remaining,
-            onTap: () => Navigator.pushNamed(
-              context,
-              AppRoutes.busDetail,
-              arguments: routeNumber,
-            ),
-          ),
-        );
-      }, childCount: routes.length),
-    );
-  }
-}
-
-class _RouteSummaryCard extends StatelessWidget {
-  const _RouteSummaryCard({
-    required this.routeNumber,
-    required this.isDeparture,
-    required this.isArrival,
-    required this.operatesToday,
-    required this.remainingCount,
-    this.onTap,
-  });
-
-  final String routeNumber;
-  final bool isDeparture;
-  final bool isArrival;
-  final bool operatesToday;
-  final int remainingCount;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: onTap,
-      child: Ink(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.grey.shade200),
-        ),
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                routeNumber,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.primary,
+                    Icon(Icons.chevron_right_rounded, color: colors.muted),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (isDeparture) _badge('출발', theme.colorScheme.primary),
-                      if (isArrival) _badge('반대 종점', Colors.purple),
-                      if (!operatesToday)
-                        _badge('오늘 미운행', Colors.grey.shade500),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    operatesToday
-                        ? (remainingCount > 0
-                              ? '오늘 남은 운행: $remainingCount회'
-                              : '오늘 운행 종료')
-                        : '오늘 미운행',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: operatesToday
-                          ? Colors.green.shade700
-                          : Colors.grey.shade600,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(Icons.chevron_right, color: Colors.grey),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _badge(String label, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.w600,
-          fontSize: 12,
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.info_outline, size: 36, color: Colors.grey.shade400),
-          const SizedBox(height: 12),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: Colors.grey.shade600),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ErrorState extends StatelessWidget {
-  const _ErrorState({required this.message, required this.onRetry});
-
-  final String message;
-  final Future<void> Function() onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: Colors.redAccent),
-            ),
-            const SizedBox(height: 12),
-            ElevatedButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('다시 시도'),
-            ),
-          ],
         ),
       ),
     );
   }
-}
-
-class _StopDetailViewData {
-  const _StopDetailViewData({
-    required this.departureRoutes,
-    required this.arrivalRoutes,
-    required this.groupedDepartures,
-    required this.operatesToday,
-  });
-
-  final List<String> departureRoutes;
-  final List<String> arrivalRoutes;
-  final Map<String, GroupedDeparture> groupedDepartures;
-  final Map<String, bool> operatesToday;
 }

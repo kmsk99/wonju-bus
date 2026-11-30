@@ -1,232 +1,324 @@
+import '../../widgets/ko_text.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../app_routes.dart';
-import '../../widgets/live_clock.dart';
+import '../../data/bus_repository.dart';
+import '../../data/favorites.dart';
+import '../../data/schedule_directory.dart';
+import '../../models/bus_models.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/search.dart';
+import '../../widgets/about_dialog.dart';
+import '../../widgets/directory_tiles.dart';
+import '../../widgets/favorite_cards.dart';
+import '../../widgets/load_state.dart';
+import '../../widgets/route_badge.dart';
+import '../../widgets/schedule_status.dart';
 
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+class _HomeData {
+  const _HomeData(this.buses, this.directory);
+  final List<BusData> buses;
+  final ScheduleDirectory directory;
+}
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, this.repository});
+  final BusRepository? repository;
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('원주버스'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pushNamed(context, AppRoutes.buses),
-            child: const Text('노선 찾기'),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF122D37),
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'WONJU · DEPARTURES',
-                          style: TextStyle(
-                            color: Color(0xFFB9D5CF),
-                            fontSize: 12,
-                            letterSpacing: 1.4,
-                            fontWeight: FontWeight.w600,
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late final BusRepository _repository =
+      widget.repository ?? BusRepository.instance;
+  final _search = TextEditingController();
+  final _focus = FocusNode();
+  late Future<_HomeData> _future;
+  Timer? _timer;
+  String _query = '';
+  @override
+  void initState() {
+    super.initState();
+    Favorites.instance.load();
+    _future = _load();
+    _search.addListener(() {
+      if (_search.text.trim() != _query) {
+        setState(() => _query = _search.text.trim());
+      }
+    });
+    // 남은 시간("곧 출발")을 최신으로 유지한다.
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<_HomeData> _load() async {
+    final buses = await _repository.loadAllBusData();
+    return _HomeData(buses, ScheduleDirectory(buses));
+  }
+
+  Future<void> _refresh() async {
+    final future = () async {
+      await _repository.refresh();
+      return _load();
+    }();
+    setState(() {
+      _future = future;
+    });
+    try {
+      await future;
+    } catch (_) {
+      /* FutureBuilder offers retry. */
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _search.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  /// 검색어가 있을 때만 즐겨찾기·목록을 접는다(포커스만으로는 접지 않는다).
+  bool get _searching => _query.isNotEmpty;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('원주버스'),
+      actions: [
+        IconButton(
+          tooltip: '앱 정보',
+          icon: const Icon(Icons.info_outline_rounded),
+          onPressed: () => showAppInfo(context),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      child: RefreshIndicator(
+        onRefresh: _refresh,
+        child: CustomScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                    child: Semantics(
+                      label: '버스 번호 또는 종점 검색',
+                      child: cappedField(
+                        context,
+                        TextField(
+                          controller: _search,
+                          focusNode: _focus,
+                          textInputAction: TextInputAction.search,
+                          onTapOutside: (_) => _focus.unfocus(),
+                          style: const TextStyle(fontSize: 18),
+                          decoration: InputDecoration(
+                            hintText: '버스 번호나 종점 (예: 2번, 관설동)',
+                            hintMaxLines: 2,
+                            prefixIcon: const Icon(Icons.search_rounded),
+                            suffixIcon: _search.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: '검색 지우기',
+                                    onPressed: () {
+                                      _search.clear();
+                                      _focus.requestFocus();
+                                    },
+                                    icon: const Icon(Icons.close_rounded),
+                                  ),
                           ),
                         ),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 20),
-                          child: Divider(color: Color(0xFF3C555D), height: 1),
-                        ),
-                        Semantics(
-                          header: true,
-                          child: const Text(
-                            '다음 버스,\n몇 시에 출발할까요?',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 30,
-                              height: 1.3,
-                              letterSpacing: -1,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          '출발할 종점이나 버스 번호를 선택하세요.\n오늘의 시간표와 남은 시간을 알려드려요.',
-                          style: TextStyle(
-                            color: Color(0xFFC3D3D5),
-                            fontSize: 14,
-                            height: 1.7,
-                          ),
-                        ),
-                        const SizedBox(height: 28),
-                        const Text(
-                          '현재 시각 · 한국',
-                          style: TextStyle(
-                            color: Color(0xFFB9D5CF),
-                            fontSize: 12,
-                          ),
-                        ),
-                        const LiveClock(onDark: true),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      '시간표 찾기',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  _Choice(
-                    number: '01',
-                    title: '종점으로 찾기',
-                    subtitle: '출발 장소별 버스를 확인하세요.',
-                    icon: Icons.place_outlined,
-                    onTap: () => Navigator.pushNamed(context, AppRoutes.stops),
-                  ),
-                  const SizedBox(height: 14),
-                  _Choice(
-                    number: '02',
-                    title: '노선 번호로 찾기',
-                    subtitle: '버스의 출발 시간을 확인하세요.',
-                    icon: Icons.directions_bus_outlined,
-                    onTap: () => Navigator.pushNamed(context, AppRoutes.buses),
-                  ),
-                  const SizedBox(height: 24),
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEAF0ED),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '공식 시간표를 모아두었어요',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        SizedBox(height: 8),
-                        Text(
-                          '매주 월요일 시간표 업데이트\n연결이 끊겨도 저장된 시간표를 볼 수 있어요.\n남은 시간은 시간표 기준이며, 실시간 위치 정보는 아닙니다.\n방학·통학 운행은 노선별 비고와 원주시 공지를 확인하세요.',
-                          style: TextStyle(
-                            color: Color(0xFF4C655E),
-                            fontSize: 13,
-                            height: 1.8,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    '원주시 ITS 시간표 기준\n도로 상황에 따라 실제 출발 시간이 달라질 수 있습니다.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Color(0xFF526970),
-                      fontSize: 12,
-                      height: 1.7,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.number,
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.onTap,
-  });
-  final String number, title, subtitle;
-  final IconData icon;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
-      side: const BorderSide(color: Color(0xFFDCE5E1)),
-    ),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(18),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ExcludeSemantics(
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE7F3EE),
-                  borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, color: const Color(0xFF086B64), size: 24),
               ),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      height: 1.4,
+            SliverToBoxAdapter(
+              child: FutureBuilder<_HomeData>(
+                future: _future,
+                builder: (context, snapshot) {
+                  if (!snapshot.hasData &&
+                      snapshot.connectionState == ConnectionState.waiting) {
+                    return const Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          semanticsLabel: '시간표 불러오는 중',
+                        ),
+                      ),
+                    );
+                  }
+                  if (snapshot.hasError) {
+                    return LoadState(
+                      message: '시간표를 불러오지 못했어요. 다시 시도해 주세요.',
+                      onRetry: _refresh,
+                      icon: Icons.cloud_off_outlined,
+                    );
+                  }
+                  final data = snapshot.data;
+                  if (data == null) return const SizedBox.shrink();
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                        child: _searching
+                            ? _results(context, data.directory)
+                            : _overview(context, data),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: Color(0xFF526970),
-                      fontSize: 13,
-                      height: 1.6,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            const ExcludeSemantics(
-              child: Icon(
-                Icons.arrow_forward,
-                size: 18,
-                color: Color(0xFF086B64),
+                  );
+                },
               ),
             ),
           ],
         ),
       ),
+    ),
+  );
+
+  /// 검색 중: 즐겨찾기와 부가 정보는 접고 결과만 바로 아래에.
+  Widget _results(BuildContext context, ScheduleDirectory directory) {
+    final routes = directory.findRoutes(_query);
+    final stops = directory.findTerminals(_query);
+    if (routes.isEmpty && stops.isEmpty) {
+      return NoResults(directory: directory, query: _query);
+    }
+    final numberFirst = isRouteNumberQuery(normalizeQuery(_query));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            '검색 결과 ${routes.length + stops.length}개',
+            style: TextStyle(color: context.bus.muted),
+          ),
+        ),
+        ...(numberFirst
+            ? [
+                ..._routeSection(directory, routes),
+                ..._stopSection(directory, stops),
+              ]
+            : [
+                ..._stopSection(directory, stops),
+                ..._routeSection(directory, routes),
+              ]),
+      ],
+    );
+  }
+
+  List<Widget> _routeSection(
+    ScheduleDirectory directory,
+    List<String> routes,
+  ) => [
+    if (routes.isNotEmpty) ...[
+      _heading(context, '노선', count: routes.length),
+      for (final route in routes) RouteTile(directory: directory, route: route),
+    ],
+  ];
+
+  List<Widget> _stopSection(ScheduleDirectory directory, List<String> stops) =>
+      [
+        if (stops.isNotEmpty) ...[
+          _heading(context, '종점', count: stops.length),
+          for (final stop in stops) StopTile(directory: directory, stop: stop),
+        ],
+      ];
+
+  Widget _overview(BuildContext context, _HomeData data) {
+    final directory = data.directory;
+    final now = DateTime.now();
+    final muted = TextStyle(fontSize: 14, color: context.bus.muted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListenableBuilder(
+          listenable: Favorites.instance,
+          builder: (context, _) {
+            final saved = Favorites.instance.entries
+                .where(
+                  (f) => f.isRoute
+                      ? directory.routes.containsKey(f.name)
+                      : directory.terminals.containsKey(f.name),
+                )
+                .toList();
+            if (saved.isEmpty) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: KoText(
+                  '자주 타는 버스나 종점의 ☆를 누르면 여기서 바로 볼 수 있어요.',
+                  style: muted,
+                ),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _heading(context, '즐겨찾기'),
+                for (final favorite in saved)
+                  FavoriteCard(
+                    key: ValueKey(favorite.key),
+                    favorite: favorite,
+                    buses: data.buses,
+                    directory: directory,
+                    now: now,
+                  ),
+              ],
+            );
+          },
+        ),
+        _heading(
+          context,
+          '노선',
+          onAll: () => Navigator.pushNamed(context, AppRoutes.buses),
+        ),
+        for (final route in directory.findRoutes('').take(5))
+          RouteTile(directory: directory, route: route),
+        _heading(
+          context,
+          '종점',
+          onAll: () => Navigator.pushNamed(context, AppRoutes.stops),
+        ),
+        for (final stop in directory.popularTerminals(5))
+          StopTile(directory: directory, stop: stop),
+        const SizedBox(height: 8),
+        ScheduleStatus(result: _repository.lastResult, onRefresh: _refresh),
+        const SizedBox(height: 8),
+        KoText(
+          '원주시 ITS 시간표 기준 · 실시간 도착 정보가 아닙니다',
+          textAlign: TextAlign.center,
+          style: muted,
+        ),
+      ],
+    );
+  }
+
+  Widget _heading(
+    BuildContext context,
+    String text, {
+    int? count,
+    VoidCallback? onAll,
+  }) => Padding(
+    padding: const EdgeInsets.only(top: 8, bottom: 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            count == null ? text : '$text · $count',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        if (onAll != null)
+          TextButton(onPressed: onAll, child: const Text('전체 보기')),
+      ],
     ),
   );
 }

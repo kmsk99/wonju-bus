@@ -1,4 +1,5 @@
 import 'schedule_source.dart';
+import 'schedule_directory.dart';
 import 'holiday_calendar.dart';
 import '../models/bus_models.dart';
 import '../utils/day_type_utils.dart';
@@ -19,8 +20,28 @@ class GroupedDeparture {
 }
 
 class BusRepository {
-  BusRepository._();
-  static final instance = BusRepository._();
+  BusRepository({
+    ScheduleSource Function()? createSource,
+    Future<void> Function()? loadHolidays,
+  }) : _createSource = createSource ?? ScheduleSource.new,
+       _loadHolidays = loadHolidays ?? (() => HolidayCalendar.instance.load());
+  static final instance = BusRepository();
+  final ScheduleSource Function() _createSource;
+  final Future<void> Function() _loadHolidays;
+  ScheduleResult? lastResult;
+  Future<void> refresh() async {
+    if (_pending != null) await _pending;
+    _loadedAt = null;
+    await loadAllBusData();
+  }
+
+  Future<List<BusData>> loadRouteVariants(String route) async =>
+      (await loadAllBusData())
+          .where(
+            (bus) =>
+                routeKey(bus) == route || bus.routeInfo.routeNumber == route,
+          )
+          .toList();
   List<BusData> _buses = [];
   DateTime? _loadedAt;
   Future<void>? _pending;
@@ -28,12 +49,15 @@ class BusRepository {
 
   Future<void> _ensureSchedules() async {
     if (_buses.isNotEmpty &&
+        _loadedAt != null &&
         DateTime.now().difference(_loadedAt!).inMinutes < 5) {
       return;
     }
     if (_pending != null) return _pending;
     _pending = () async {
-      final snapshot = await ScheduleSource().load();
+      final result = await _createSource().loadResult();
+      final snapshot = result.snapshot;
+      lastResult = result;
       _buses = snapshot.entries
           .map(
             (entry) =>
@@ -51,7 +75,7 @@ class BusRepository {
   }
 
   Future<List<BusData>> loadAllBusData() async {
-    await Future.wait([HolidayCalendar.instance.load(), _ensureSchedules()]);
+    await Future.wait([_loadHolidays(), _ensureSchedules()]);
     final now = DateTime.now();
     for (final bus in _buses) {
       bus.operatesToday = operatesOn(bus, now);
@@ -77,7 +101,9 @@ class BusRepository {
   }
 
   Future<bool> isRouteOperatingToday(String route) async =>
-      (await loadBusData(route))?.operatesToday ?? false;
+      (await loadRouteVariants(
+        route,
+      )).any((bus) => operatesOn(bus, DateTime.now()));
   Future<List<String>> loadTerminals() async {
     final buses = await loadAllBusData();
     final routes = <String, Set<String>>{};
@@ -103,12 +129,14 @@ class BusRepository {
           .where(
             (bus) => bus.operationInfo.any((op) => op.departureName == name),
           )
-          .map((bus) => bus.routeInfo.routeNumber)
+          .map((bus) => routeKey(bus))
+          .toSet()
           .toList();
   Future<List<String>> loadRoutesToTerminal(String name) async =>
       (await loadAllBusData())
           .where((bus) => bus.operationInfo.any((op) => op.arrivalName == name))
-          .map((bus) => bus.routeInfo.routeNumber)
+          .map((bus) => routeKey(bus))
+          .toSet()
           .toList();
   Future<List<DepartureRecord>> getAllDepartureTimesFromStop(
     String name,
@@ -123,8 +151,10 @@ class BusRepository {
         )
         .toList();
     final grouped = <String, GroupedDeparture>{};
-    for (final route in departures.map((d) => d.routeNumber).toSet()) {
-      final items = departures.where((d) => d.routeNumber == route).toList();
+    String canonical(DepartureRecord d) =>
+        parseBusFileName('wonju-bus-${d.routeNumber}.json').routeNumber;
+    for (final route in departures.map(canonical).toSet()) {
+      final items = departures.where((d) => canonical(d) == route).toList();
       grouped[route] = GroupedDeparture(
         nextDeparture: items.first,
         remainingCount: items.where((d) => !d.isNextDay).length,

@@ -4,6 +4,15 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+enum ScheduleOrigin { online, cache, bundled }
+
+class ScheduleResult {
+  const ScheduleResult(this.snapshot, this.origin, this.checkedAt);
+  final Map<String, dynamic> snapshot;
+  final ScheduleOrigin origin;
+  final DateTime? checkedAt;
+}
+
 /// A complete snapshot is validated before replacing the offline copy.
 class ScheduleSource {
   ScheduleSource({
@@ -23,7 +32,9 @@ class ScheduleSource {
   final String baseUrl;
   String get _cacheKey => 'bus_snapshot_v1:$baseUrl';
 
-  Future<Map<String, dynamic>> load() async {
+  Future<Map<String, dynamic>> load() async => (await loadResult()).snapshot;
+
+  Future<ScheduleResult> loadResult() async {
     SharedPreferences? preferences;
     try {
       preferences = await SharedPreferences.getInstance();
@@ -41,18 +52,49 @@ class ScheduleSource {
       final snapshot = decode(raw);
       try {
         await preferences?.setString(_cacheKey, raw);
+        final checked = response.headers['x-schedule-checked-at'];
+        if (checked != null && DateTime.tryParse(checked) != null) {
+          await preferences?.setString('$_cacheKey:checkedAt', checked);
+        } else {
+          await preferences?.remove('$_cacheKey:checkedAt');
+        }
       } catch (_) {
         // A valid online snapshot can still be used if persistence fails.
       }
-      return snapshot;
+      return ScheduleResult(
+        snapshot,
+        ScheduleOrigin.online,
+        DateTime.tryParse(response.headers['x-schedule-checked-at'] ?? ''),
+      );
     } catch (_) {
       try {
         final cached = preferences?.getString(_cacheKey);
-        if (cached != null) return decode(cached);
+        if (cached != null) {
+          return ScheduleResult(
+            decode(cached),
+            ScheduleOrigin.cache,
+            DateTime.tryParse(
+              preferences?.getString('$_cacheKey:checkedAt') ?? '',
+            ),
+          );
+        }
       } catch (_) {
         // Ignore a corrupt cache and fall back to the packaged snapshot.
       }
-      return decode(await _loadBundled());
+      DateTime? checkedAt;
+      try {
+        final meta = jsonDecode(
+          await rootBundle.loadString('assets/data/snapshot-meta.json'),
+        );
+        checkedAt = DateTime.tryParse(meta['checkedAt'] as String? ?? '');
+      } catch (_) {
+        /* Old bundles may not have metadata. */
+      }
+      return ScheduleResult(
+        decode(await _loadBundled()),
+        ScheduleOrigin.bundled,
+        checkedAt,
+      );
     } finally {
       _client.close();
     }
