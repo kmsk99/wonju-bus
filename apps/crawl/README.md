@@ -25,7 +25,7 @@ pnpm --filter @wonju-bus/crawl start:route '2(평일)'
 - 임시 디렉터리에 수집하고 전체 노선 성공 및 비어 있지 않은 시간표를 확인한 뒤 게시합니다.
 - 운영 DB의 기존 노선 수보다 20% 넘게 감소하면 게시를 중단합니다.
 - SHA-256이 같으면 `updated_at`을 유지하고 `checked_at`만 갱신합니다. snapshot 교체와 실행 기록은 같은 트랜잭션에서 처리합니다.
-- 정상 실행 이력은 최근 60건만 보관합니다. 실패 기록은 GitHub Actions 로그에서 확인합니다.
+- 정상 실행 이력은 최근 60건만 보관합니다. 실패 기록은 수집 Mac의 `~/Library/Logs/wonju-bus/collect.log`에서 확인합니다.
 
 ## 파일과 데이터
 

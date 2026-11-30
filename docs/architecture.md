@@ -5,7 +5,7 @@
 - 웹 도메인: `https://wonjubus.hellodoing.com` (Cloudflare DNS → Vercel, 기존 `wonju-bus-mason.vercel.app`도 유지)
 - 웹/API: Vercel Hobby 프로젝트 `mason-a806/wonju-bus`, GitHub `main` 연결
 - DB: **Vercel Marketplace에서 제공하는 Neon Free**, `sin1`
-- 수집: GitHub Actions, 매일 00:00·06:00 UTC(09:00·15:00 KST), 실행마다 최대 3회 재시도, 수동 실행 지원
+- 수집: 국내 Mac의 launchd(`scripts/collect-local.sh`), 매일 09:00·15:00 KST, 실행마다 최대 3회 재시도. 원주시 ITS가 해외 IP(GitHub Actions)를 차단해 GitHub에서는 수집하지 않음
 - 앱: Flutter Android·iOS. 공개 배포는 기존 Android APK이며, 새 앱 ID `com.hellodoing.wonjubus`의 스토어 업로드는 보류
 
 AWS Amplify 배포는 종료했습니다. 이전 개별 사이트·크롤러·Flutter 저장소는 모노레포 통합 후 삭제했습니다. React Native 구현은 `legacy/react-native`에 보관합니다.

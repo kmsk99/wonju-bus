@@ -5,9 +5,8 @@
 | 위치 | 이름 | 용도 |
 | --- | --- | --- |
 | Vercel Production / Development | `DATABASE_URL` | Vercel Marketplace Neon 서버 연결 |
-| GitHub Actions secret | `DATABASE_URL` | 크롤러 게시 |
 | 로컬 `apps/site/.env.local` | `DATABASE_URL` | Next.js API 개발 |
-| 크롤러 프로세스 환경 | `DATABASE_URL` | `crawl:publish`, `db:migrate` |
+| 크롤러 프로세스 환경 | `DATABASE_URL` | `crawl:publish`, `db:migrate` (정기 수집은 `scripts/collect-local.sh`가 `apps/site/.env.local`에서 읽음) |
 | Flutter `--dart-define` | `BUS_DATA_URL` | 공용 API 전체 URL, 기본값은 운영 주소 |
 
 `.env.example`에는 가짜 값만 둡니다. Next.js는 앱 디렉터리의 `.env.local`을 읽지만 크롤러는 자동으로 읽지 않습니다. 크롤러 실행 시 터미널/비밀 관리 도구에서 환경변수를 주입하세요. 키와 연결 문자열을 로그·커밋·클라이언트 번들에 넣지 않습니다.
@@ -30,17 +29,27 @@ pnpm crawl
 pnpm crawl:publish
 # 최초 스키마 생성 (DATABASE_URL 필요)
 pnpm db:migrate
-# 운영 Actions 수동 실행
-gh workflow run update-bus-data.yml --ref main
-# Ubuntu/macOS의 DNS·IPv4·Node fetch 연결 비교 (DB 변경 없음)
-gh workflow run check-source.yml --ref main
+# 정기 수집 수동 실행 (launchd 작업 즉시 실행)
+launchctl kickstart gui/$(id -u)/com.hellodoing.wonjubus.collect
 ```
 
-Actions는 매일 09:00·15:00 KST에 실행되며 실패하면 5분 간격으로 최대 3회 다시 수집합니다. 그래도 실패하면 `check:freshness`가 운영 DB의 확인일을 보고 8일 이내면 경고만, 넘으면 실패로 표시해 알림을 보냅니다. GitHub 실행 대기 상황에 따라 시작이 늦어질 수 있습니다. 실행 시간 초과·원본 응답 오류는 실패로 표시됩니다. 같은 작업을 동시에 게시하지 않도록 concurrency 그룹을 사용합니다.
+정기 수집은 GitHub Actions가 아니라 **국내 Mac의 launchd**에서 실행합니다. 원주시 ITS가 GitHub Actions 러너(해외 IP)의 연결을 거의 받지 않기 때문입니다(2026-10~11 주간 수집 8회 중 5회 실패, 2026-11-30 수동 실행 3회 모두 실패). 같은 시각 Mac에서는 정상 응답했습니다.
 
-GitHub 실행 환경에서 원본 ITS의 최초 TCP 연결 시간 초과가 간헐적으로 관측됐습니다. 별도 연결 진단에서는 Ubuntu와 macOS 모두 정상 응답한 사례가 있으므로 특정 OS 문제로 단정하지 않습니다. 목록 요청 3회가 모두 실패하면 작업을 실패로 남기며, 연결 진단 후 실패한 작업을 재실행할 수 있습니다.
+- 작업: `~/Library/LaunchAgents/com.hellodoing.wonjubus.collect.plist` → `scripts/collect-local.sh`
+- 시각: 매일 09:00·15:00 KST. Mac이 잠자기 중이었다면 깨어난 뒤 한 번 실행됩니다. Mac이 꺼져 있던 시간의 수집은 건너뜁니다
+- 실패 시 5분 간격으로 최대 3회 다시 수집하고, 그래도 실패하면 `check:freshness`로 운영 DB 확인일을 봅니다. 8일 이내면 "수집 실패" 알림, 넘으면 "갱신 지연" macOS 알림을 띄웁니다
+- 로그: `~/Library/Logs/wonju-bus/collect.log`
+- 앱·웹은 확인일이 10일을 넘으면 사용자에게 지연 안내를 표시합니다
 
-장애 시 Actions 로그부터 확인합니다. ITS의 HTTP 주소, 세션/CSRF, 표 구조를 점검하세요. 실패를 숨기거나 부분 데이터로 정상 snapshot을 덮어쓰지 않습니다. 노선 수 급감 차단은 실제 노선 개편 여부를 확인한 후에만 기준을 조정합니다.
+LaunchAgent 설치(다른 Mac으로 옮길 때):
+
+```sh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.hellodoing.wonjubus.collect.plist
+```
+
+plist의 `ProgramArguments`는 `/bin/zsh <저장소>/scripts/collect-local.sh`, `StartCalendarInterval`은 9:00과 15:00입니다. 스크립트의 Node 경로(nvm)를 그 Mac에 맞게 확인하세요.
+
+장애 시 수집 로그부터 확인합니다. ITS의 HTTP 주소, 세션/CSRF, 표 구조를 점검하세요. 실패를 숨기거나 부분 데이터로 정상 snapshot을 덮어쓰지 않습니다. 노선 수 급감 차단은 실제 노선 개편 여부를 확인한 후에만 기준을 조정합니다.
 
 웹 코드 롤백과 Neon 데이터는 별개입니다. 웹 롤백으로 DB가 돌아가지는 않습니다. 이 서비스는 과거 snapshot 전체 이력을 별도로 저장하지 않습니다. 복구가 필요하면 정상 원본을 다시 수집·검증해 게시합니다.
 

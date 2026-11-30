@@ -14,7 +14,7 @@
 - 다크 모드(시스템 설정), WCAG AA 대비, 44pt/48dp 터치 영역, 화면 낭독용 통합 라벨
 - 새 앱 아이콘(원본 `design/icon/`), Android 적응형·테마 아이콘, Android 12 스플래시, predictive back, iPhone 세로 고정
 - 웹: 방향·날짜 URL 유지, 없는 노선·종점 404, `/privacy`·`/support`
-- 수집: 매일 09·15시 KST, 실행마다 최대 3회 재시도, 8일 넘게 갱신이 없으면 워크플로 실패 알림
+- 수집: 국내 Mac launchd로 매일 09·15시 KST, 실행마다 최대 3회 재시도, 8일 넘게 갱신이 없으면 macOS 알림(GitHub Actions 수집은 ITS 해외 IP 차단으로 제거)
 
 ## 실기기 검증
 
