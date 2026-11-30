@@ -1,4 +1,4 @@
-package com.portzone.wonjubus
+package com.hellodoing.wonjubus
 
 import io.flutter.embedding.android.FlutterActivity
 

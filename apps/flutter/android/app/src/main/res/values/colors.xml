@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 앱 캔버스 색(lib/theme/app_theme.dart의 light canvas와 동일) -->
+    <color name="launch_canvas">#F5F7F6</color>
+</resources>

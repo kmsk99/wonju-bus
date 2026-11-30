@@ -2,7 +2,7 @@ name: wonju_bus_flutter
 description: "원주시 종점·노선 시간표와 오프라인 조회 앱"
 publish_to: 'none'
 
-version: 1.0.2+3
+version: 1.2.0+5
 
 environment:
   sdk: ^3.9.2
@@ -14,6 +14,8 @@ dependencies:
   cupertino_icons: ^1.0.8
   http: ^1.6.0
   shared_preferences: ^2.5.5
+  package_info_plus: ^10.2.2
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -26,6 +28,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/data/snapshot-meta.json
     - assets/data/snapshot.json
     - assets/data/holidays.json
     - assets/data/holidays-LICENSE.txt
