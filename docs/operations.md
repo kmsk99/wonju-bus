@@ -36,7 +36,7 @@ gh workflow run update-bus-data.yml --ref main
 gh workflow run check-source.yml --ref main
 ```
 
-Actions는 월요일 09:00 KST에 실행되도록 예약되어 있습니다. GitHub 실행 대기 상황에 따라 시작이 늦어질 수 있습니다. 실행 시간 초과·원본 응답 오류는 실패로 표시됩니다. 같은 작업을 동시에 게시하지 않도록 concurrency 그룹을 사용합니다.
+Actions는 매일 09:00·15:00 KST에 실행되며 실패하면 5분 간격으로 최대 3회 다시 수집합니다. 그래도 실패하면 `check:freshness`가 운영 DB의 확인일을 보고 8일 이내면 경고만, 넘으면 실패로 표시해 알림을 보냅니다. GitHub 실행 대기 상황에 따라 시작이 늦어질 수 있습니다. 실행 시간 초과·원본 응답 오류는 실패로 표시됩니다. 같은 작업을 동시에 게시하지 않도록 concurrency 그룹을 사용합니다.
 
 GitHub 실행 환경에서 원본 ITS의 최초 TCP 연결 시간 초과가 간헐적으로 관측됐습니다. 별도 연결 진단에서는 Ubuntu와 macOS 모두 정상 응답한 사례가 있으므로 특정 OS 문제로 단정하지 않습니다. 목록 요청 3회가 모두 실패하면 작업을 실패로 남기며, 연결 진단 후 실패한 작업을 재실행할 수 있습니다.
 
@@ -46,7 +46,7 @@ GitHub 실행 환경에서 원본 ITS의 최초 TCP 연결 시간 초과가 간�
 
 ## Android APK 릴리스
 
-Android 앱 ID: `com.portzone.wonjubus`. Android 7.0 이상, 통합 ARM/ARM64/x86_64 APK를 제공합니다.
+1.1.0+4부터 Android 앱 ID: `com.hellodoing.wonjubus`. 기존 공개 APK의 ID `com.portzone.wonjubus`와 별도 앱이므로 이전 앱 위의 업데이트가 아닙니다. Android 7.0 이상, 통합 ARM/ARM64/x86_64 APK를 제공합니다.
 
 1. `apps/flutter/pubspec.yaml`의 버전 이름과 빌드 번호를 올립니다.
 2. `pnpm crawl`로 내장 사본을 갱신합니다.
@@ -56,7 +56,7 @@ Android 앱 ID: `com.portzone.wonjubus`. Android 7.0 이상, 통합 ARM/ARM64/x8
 6. Flutter·도구 변경을 먼저 커밋·push하고, 그 커밋을 대상으로 GitHub Release를 생성합니다.
 7. `dist/android/<버전>/wonju-bus-<버전>.apk`와 `SHA256SUMS.txt`를 업로드합니다. 태그는 `android-v<버전>`입니다.
 8. 공개 링크로 파일을 내려받아 체크섬을 비교합니다.
-9. 생성된 `apps/site/src/shared/config/android-release.json`과 웹 변경을 커밋·push합니다. 운영 다운로드 버튼을 확인합니다.
+9. 공개 다운로드 확인 후 `node scripts/package-android-release.mjs --publish-metadata`로 `apps/site/src/shared/config/android-release.json`을 갱신하고 웹 변경을 커밋·push합니다. 운영 다운로드 버튼을 확인합니다.
 
 예시(버전은 실제 생성 파일에 맞춥니다):
 
@@ -80,3 +80,25 @@ keyAlias=wonju-bus
 ## 공휴일 자료 관리
 
 웹·앱은 `/api/holidays`에서 공개 원본의 변경을 확인합니다. 서버와 클라이언트가 각각 6시간 캐시하므로 변경 반영까지 약 12시간 걸릴 수 있습니다. API 키는 없습니다. APK 릴리스 전 `pnpm holidays:sync`로 내장 자료도 갱신하고 `pnpm test:logic`을 실행합니다. 장애·연도 범위·방학 제한은 [운행일 계약](calendar-and-service.md)을 참고하세요.
+
+## 스토어 준비 빌드와 제출 보류
+
+2026-10-28 사용자 결정: HelloDoing 조직 명의로 출시할 예정이며, 계정 준비를 기다립니다. 개인 계정용 비공개 테스트, 기존 Portzone/개인 계정을 통한 등록·업로드는 진행하지 않습니다.
+
+```sh
+pnpm build:stores
+```
+
+Android APK와 AAB는 기존 전용 키로 서명해 `dist/android/<버전>/`에 보관합니다. iOS는 Xcode 27.1 기준 최소 iOS 15로 빌드하고, 조직 팀을 지정하지 않은 서명 전 `Runner.xcarchive`를 `dist/ios/<버전>/`에 보관합니다. 이 아카이브는 설치·제출용 IPA가 아닙니다. HelloDoing 조직 계정 준비 후 번들 ID 등록, 개발 팀·프로비저닝 지정, 서명 빌드·IPA 내보내기와 검증을 다시 수행합니다.
+
+스토어 제출 시점에는 최신 데이터·버전 코드·SDK 요건을 다시 확인하고, 조직 정보, 개인정보 처리방침 URL, 지원 URL, 스크린샷, 콘텐츠 등급, 데이터 보안/개인정보 신고 및 원주시 ITS 데이터 사용 조건을 준비·확인합니다. 로컬 빌드가 이 절차의 완료나 스토어 승인을 뜻하지 않습니다.
+
+## 홈페이지 도메인
+
+`wonjubus.hellodoing.com`을 Vercel `wonju-bus` 프로젝트에 연결합니다. Cloudflare `hellodoing.com` 존에서 다음 레코드를 관리합니다.
+
+| Type | Name | Target | Proxy | TTL |
+| --- | --- | --- | --- | --- |
+| CNAME | wonjubus | 4d420572e1a88709.vercel-dns-017.com | DNS only | Auto |
+
+Vercel에서 권장한 프로젝트별 CNAME을 사용하며 네임서버는 Cloudflare에 유지합니다. 인증서는 Vercel이 발급·갱신합니다. 기존 Vercel 기본 도메인은 앱 API와 기존 APK의 호환 경로로 유지합니다. 확인: `vercel domains verify wonjubus.hellodoing.com --scope mason-a806`, 홈페이지와 `/api/schedules?meta=1` HTTPS 조회.

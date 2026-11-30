@@ -2,10 +2,11 @@
 
 ## 운영 구성
 
+- 웹 도메인: `https://wonjubus.hellodoing.com` (Cloudflare DNS → Vercel, 기존 `wonju-bus-mason.vercel.app`도 유지)
 - 웹/API: Vercel Hobby 프로젝트 `mason-a806/wonju-bus`, GitHub `main` 연결
 - DB: **Vercel Marketplace에서 제공하는 Neon Free**, `sin1`
-- 수집: GitHub Actions, 매주 월요일 00:00 UTC(09:00 KST), 수동 실행 지원
-- 앱: Flutter Android APK, GitHub Releases 배포
+- 수집: GitHub Actions, 매일 00:00·06:00 UTC(09:00·15:00 KST), 실행마다 최대 3회 재시도, 수동 실행 지원
+- 앱: Flutter Android·iOS. 공개 배포는 기존 Android APK이며, 새 앱 ID `com.hellodoing.wonjubus`의 스토어 업로드는 보류
 
 AWS Amplify 배포는 종료했습니다. 이전 개별 사이트·크롤러·Flutter 저장소는 모노레포 통합 후 삭제했습니다. React Native 구현은 `legacy/react-native`에 보관합니다.
 
@@ -73,3 +74,9 @@ pnpm은 `apps/site`, `apps/crawl`만 관리합니다. Flutter 도구체인, APK 
 ## 공휴일 API와 운행일
 
 `GET /api/holidays?year=<연도>`는 인증키 없는 공개 달력 JSON을 검증해 웹·Flutter에 제공합니다. DB 자격 증명이나 추가 API 키가 필요하지 않습니다. [자료 출처, 캐시와 장애 처리, 운행일 계산 계약](calendar-and-service.md)을 참고하세요.
+
+## Flutter 조회 화면
+
+홈은 `ScheduleDirectory`로 운행일별 파일을 버스 번호로 묶고, 노선·종점을 검색합니다. 노선 상세는 `route_timetable.dart`에서 당일에 적용되는 모든 변형을 모아 양쪽 종점의 출발을 독립적으로 계산합니다. ITS의 반대 종점 시각을 도착 예측으로 사용하지 않습니다. `Favorites`는 기기 로컬에만 저장하고 저장 실패를 사용자에게 알립니다.
+
+`ScheduleSource.loadResult()`는 온라인·캐시·내장 사본을 구분하고 원본 확인일을 함께 반환합니다. 오프라인 전환 시 확인일을 현재 시각으로 바꾸지 않습니다. `pnpm crawl`은 snapshot과 `snapshot-meta.json`을 웹·Flutter 양쪽에 함께 저장합니다.

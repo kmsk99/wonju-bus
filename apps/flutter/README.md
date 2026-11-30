@@ -1,6 +1,6 @@
 # 원주버스 Flutter 앱
 
-웹과 같은 시간표를 제공하는 Flutter 앱입니다. Android APK를 홈페이지와 GitHub Releases에서 배포합니다. iOS·데스크톱·웹 플랫폼 소스도 있지만 스토어 배포는 하지 않습니다.
+웹과 같은 시간표를 제공하는 Flutter 앱입니다. Android APK를 홈페이지와 GitHub Releases에서 배포합니다. iOS 아카이브와 Play용 AAB를 로컬 빌드할 수 있습니다. 스토어 등록·업로드는 HelloDoing 조직 계정 준비 후에 진행합니다.
 
 ## 개발
 
@@ -31,16 +31,18 @@ flutter run --dart-define=BUS_DATA_URL=https://wonju-bus-mason.vercel.app/api/sc
 ## 빌드와 배포
 
 ```sh
-# 저장소 루트: APK 빌드 + 릴리스 파일·홈페이지 정보 생성
+# 저장소 루트: APK 빌드 + 로컬 릴리스 파일 생성
 pnpm build:apk
+# APK + AAB + 서명 전 iOS xcarchive
+pnpm build:stores
 # 이 디렉터리: Flutter 웹 검증용 빌드
 flutter build web
 ```
 
-Android 빌드는 `android/key.properties`와 전용 서명 키가 필요합니다. 앱 ID는 `com.portzone.wonjubus`이며 Android 7.0 이상을 지원합니다. 기존 설치를 업데이트하려면 같은 서명 키를 사용하고 `pubspec.yaml`의 버전 코드를 올립니다.
+Android 빌드는 `android/key.properties`와 전용 서명 키가 필요합니다. 앱 ID는 `com.hellodoing.wonjubus`이며 Android 7.0 이상을 지원합니다. 1.1.0+4부터 새 앱 ID를 사용하므로 기존 `com.portzone.wonjubus` 설치와 별도 앱입니다. 새 앱 ID 안에서 업데이트할 때는 같은 서명 키를 사용하고 빌드 번호를 올립니다. iOS는 Xcode 27 기준 최소 iOS 15이며 조직 팀을 아직 지정하지 않았습니다.
 
 [APK 릴리스 절차](../../docs/operations.md#android-apk-릴리스)를 따르세요. 키·비밀번호·APK는 Git에서 제외합니다.
 
 ## 검증
 
-테스트는 API 정상 응답·캐시·내장 데이터 대체, 잘못된 시간표 거부, 실제 내장 snapshot, 320px 화면과 200% 글자 크기를 확인합니다. 기기 설치·실행 검증은 별도로 수행합니다. 공휴일·운행일·자정·비고 제한 회귀 테스트도 실행합니다. 방학 등 현재 제약은 [지원 범위](../../docs/status.md)를 참고하세요.
+테스트는 API 정상 응답·캐시·내장 데이터 대체와 원본 확인일 보존, 잘못된 시간표 거부, 실제 내장 snapshot, 320px 화면과 200% 글자 크기를 확인합니다. 기기 설치·실행 검증은 별도로 수행합니다. 공휴일·운행일·자정·비고 제한 회귀 테스트도 실행합니다. 검색 정규화(번/버스·전각·하이픈·초성·별칭)는 내장 시간표로, 남은 시간 경계와 운행 구분 라벨, 즐겨찾기 v1→v2 이전, 홈 즐겨찾기 카드, 다크 테마는 단위·위젯 테스트로 확인합니다. 시스템 다크 모드를 따르며 색은 `lib/theme/app_theme.dart`의 토큰만 사용합니다. 방학 등 현재 제약은 [지원 범위](../../docs/status.md)를 참고하세요.

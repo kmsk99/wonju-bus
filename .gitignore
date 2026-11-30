@@ -27,3 +27,6 @@ graphify-out/
 *.jks
 *.keystore
 !**/.env.example
+
+# Impeccable local reports
+.impeccable/

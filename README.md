@@ -2,7 +2,7 @@
 
 원주시 버스의 종점·노선 시간표를 웹과 Android 앱에서 검색합니다. 오늘·내일의 출발 시각과 남은 시간을 확인할 수 있습니다.
 
-[웹에서 사용하기](https://wonju-bus-mason.vercel.app) · [Android APK](https://github.com/kmsk99/wonju-bus/releases) · [지원 범위](docs/status.md)
+[웹에서 사용하기](https://wonjubus.hellodoing.com) · [Android APK](https://github.com/kmsk99/wonju-bus/releases) · [지원 범위](docs/status.md)
 
 **시간표 기반 서비스입니다. 실시간 차량 위치나 도착 예측은 제공하지 않습니다.**
 
@@ -23,10 +23,10 @@
 | --- | --- |
 | `apps/site` | Next.js 웹과 공용 API |
 | `apps/crawl` | 시간표 수집·검증·게시 |
-| `apps/flutter` | Flutter 앱 — Android APK 배포 |
+| `apps/flutter` | Flutter 앱 — Android·iOS |
 | `database` | snapshot·수집 이력 스키마 |
 
-웹은 Vercel, DB는 Vercel Marketplace Neon을 사용합니다. GitHub Actions가 매주 시간표를 수집합니다. 이전 React Native 구현은 `legacy/react-native`에 보관되어 있습니다.
+웹은 Vercel, DB는 Vercel Marketplace Neon을 사용합니다. GitHub Actions가 매일 두 번 시간표를 수집합니다. 이전 React Native 구현은 `legacy/react-native`에 보관되어 있습니다.
 
 ## 로컬 실행
 
@@ -43,7 +43,7 @@ DB 없이도 웹의 내장 시간표를 조회할 수 있습니다. API를 실�
 pnpm check  # 웹·크롤러 lint, 회귀·정합성 검사, 빌드
 ```
 
-Flutter 실행 방법과 SDK 버전은 [앱 README](apps/flutter/README.md)와 `.flutter-version`을 참고하세요. Android는 APK 직접 설치 방식이며 iOS·Play Store에는 배포하지 않았습니다.
+Flutter 실행 방법과 SDK 버전은 [앱 README](apps/flutter/README.md)와 `.flutter-version`을 참고하세요. Android APK 직접 설치를 지원하며, Google Play·App Store 출시 상태는 [지원 범위](docs/status.md)에 기록합니다.
 
 ## 개발 문서
 
