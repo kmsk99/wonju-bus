@@ -6,6 +6,9 @@ import { BusData } from '../model/types';
 let schedules: BusData[] = [];
 let loadedAt = 0;
 let pending: Promise<void> | undefined;
+let status: { source: 'online' | 'bundled' | 'cached'; checkedAt?: string } = { source: 'online' };
+export const scheduleStatus = () => status;
+export const invalidateSchedules = () => { loadedAt = 0; };
 const routeCounts: Record<string, number> = {};
 
 async function ensureSchedules() {
@@ -17,11 +20,17 @@ async function ensureSchedules() {
       const response = await fetch('/api/schedules', { signal: AbortSignal.timeout(10000) });
       if (!response.ok) throw new Error('Schedule unavailable');
       snapshot = validateSnapshot(await response.json());
+      status = { source: 'online', checkedAt: response.headers.get('X-Schedule-Checked-At') ?? undefined };
     } catch {
-      if (schedules.length) { loadedAt = Date.now(); return; }
-      const response = await fetch('/data/snapshot.json');
+      if (schedules.length) { status = { ...status, source: 'cached' }; loadedAt = Date.now(); return; }
+      const response = await fetch('/data/snapshot.json', { signal: AbortSignal.timeout(10000) });
       if (!response.ok) throw new Error('저장된 시간표를 읽을 수 없습니다');
       snapshot = validateSnapshot(await response.json());
+      status = { source: 'bundled' };
+      try {
+        const meta = await fetch('/data/snapshot-meta.json', { signal: AbortSignal.timeout(3000) });
+        if (meta.ok) status.checkedAt = (await meta.json()).checkedAt;
+      } catch { /* The timetable is still usable without metadata. */ }
     }
     schedules = Object.entries(snapshot).map(([fileName, bus]) => ({ ...bus, fileName }));
     loadedAt = Date.now();
