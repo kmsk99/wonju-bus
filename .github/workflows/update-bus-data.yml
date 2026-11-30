@@ -1,7 +1,10 @@
 name: 버스 데이터 자동 갱신
 on:
   schedule:
-    - cron: '0 0 * * 1'
+    # 원주시 ITS 연결이 자주 실패해 매일 09:00·15:00 KST에 시도합니다.
+    # 변경이 없으면 DB의 checked_at만 갱신되고 웹·앱 재배포는 필요 없습니다.
+    - cron: '0 0 * * *'
+    - cron: '0 6 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +14,7 @@ concurrency:
 jobs:
   update-bus-data:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with:
@@ -23,7 +26,21 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter @wonju-bus/crawl
       - run: pnpm --filter @wonju-bus/crawl test:session
-      - name: 시간표 수집·검증·Neon 갱신
+      - name: 시간표 수집·검증·Neon 갱신 (최대 3회, 5분 간격)
+        id: publish
+        continue-on-error: true
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: pnpm crawl:publish
+        run: |
+          for attempt in 1 2 3; do
+            if pnpm crawl:publish; then exit 0; fi
+            echo "::warning::수집 ${attempt}/3회 실패"
+            [ "$attempt" -lt 3 ] && sleep 300
+          done
+          exit 1
+      - name: 수집 실패 시 운영 시간표 신선도 확인
+        if: steps.publish.outcome == 'failure'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          MAX_AGE_DAYS: '8'
+        run: pnpm --filter @wonju-bus/crawl check:freshness
