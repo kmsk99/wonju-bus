@@ -5,7 +5,11 @@
 - 웹 도메인: `https://wonjubus.hellodoing.com` (Cloudflare DNS → Vercel, 기존 `wonju-bus-mason.vercel.app`도 유지)
 - 웹/API: Vercel Hobby 프로젝트 `mason-a806/wonju-bus`, GitHub `main` 연결
 - DB: **Vercel Marketplace에서 제공하는 Neon Free**, `sin1`
-- 수집: 국내 Mac의 launchd(`scripts/collect-local.sh`), 매일 09:00·15:00 KST, 실행마다 최대 3회 재시도. 원주시 ITS가 해외 IP(GitHub Actions)를 차단해 GitHub에서는 수집하지 않음
+- 수집: 집에 있는 미니PC 서버 firebat(Ubuntu, 국내 회선)의 systemd 타이머 `wonju-bus-collect.timer`, 매일 09:00·15:00 KST, 실행마다 최대 3회 재시도. 원주시 ITS가 해외 IP(GitHub Actions)를 차단해 GitHub에서는 수집하지 않음 (2026-12-09 Mac launchd에서 이전)
+  - 코드: firebat `~/services/wonju-bus`, 실행마다 `git pull --ff-only`. 읽기 전용 배포 키로 받으며, 그 네트워크에서 22번 포트가 막혀 `ssh.github.com:443`을 씀
+  - DB: Neon 역할 `firebat_collector`(`schedule_snapshot`·`crawl_runs`만 권한). 접속 정보는 firebat `/etc/wonju-bus.env`에만 있음
+  - 알림: 성공하면 heartbeat를 남기고, 20시간 넘게 성공이 없거나 3회 모두 실패하면 ntfy로 폰에 알림
+  - 예비: `scripts/collect-local.sh`를 Mac에서 수동 실행(`.env.local`의 소유자 계정 사용)
 - 앱: Flutter Android·iOS. 공개 배포는 기존 Android APK이며, 새 앱 ID `com.hellodoing.wonjubus`의 스토어 업로드는 보류
 
 AWS Amplify 배포는 종료했습니다. 이전 개별 사이트·크롤러·Flutter 저장소는 모노레포 통합 후 삭제했습니다. React Native 구현은 `legacy/react-native`에 보관합니다.

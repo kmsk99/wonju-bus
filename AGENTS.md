@@ -21,7 +21,7 @@
 ## 데이터·비밀 정보
 
 - `pnpm crawl`: 검증 후 웹·Flutter 내장 snapshot 2개 갱신
-- `pnpm crawl:publish`: Neon만 갱신, 커밋·PR·재배포 없음. 정기 실행은 Mac launchd(`scripts/collect-local.sh`, 매일 09·15시)이며 GitHub Actions는 원주시 ITS에 접속하지 못해 쓰지 않음
+- `pnpm crawl:publish`: Neon만 갱신, 커밋·PR·재배포 없음. 정기 실행은 미니PC firebat의 systemd 타이머(`wonju-bus-collect.timer`, 매일 09·15시 KST)이며 GitHub Actions는 원주시 ITS에 접속하지 못해 쓰지 않음. `scripts/collect-local.sh`는 Mac에서 수동으로 돌리는 예비 경로
 - 수집 중간 JSON과 APK는 생성물이며 Git에서 제외
 - `DATABASE_URL`은 Vercel과 로컬 `.env.local`에만 저장하고 Flutter에는 공용 API URL만 제공
 - `.env.local`, `key.properties`, keystore를 커밋하거나 로그에 출력하지 않음

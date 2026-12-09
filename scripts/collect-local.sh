@@ -1,6 +1,7 @@
 #!/bin/zsh
 # 원주시 ITS 시간표를 이 Mac에서 수집해 Neon에 게시합니다.
-# ITS가 해외 IP(GitHub Actions)를 차단해 국내 Mac의 launchd로 매일 09:00·15:00에 실행합니다.
+# 정기 수집은 2026-12-09부터 미니PC firebat의 systemd 타이머가 맡습니다(docs/architecture.md).
+# 이 스크립트는 firebat이 멈췄을 때 Mac에서 수동으로 돌리는 예비 경로입니다.
 # DATABASE_URL은 apps/site/.env.local에서 읽고 출력하지 않습니다.
 set -u
 ROOT=${0:A:h:h}

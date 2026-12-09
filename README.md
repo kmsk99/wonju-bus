@@ -26,7 +26,7 @@
 | `apps/flutter` | Flutter 앱 — Android·iOS |
 | `database` | snapshot·수집 이력 스키마 |
 
-웹은 Vercel, DB는 Vercel Marketplace Neon을 사용합니다. 시간표는 국내 Mac의 launchd가 매일 두 번 수집합니다(원주시 ITS가 해외 IP를 차단해 GitHub Actions를 쓰지 않습니다). 이전 React Native 구현은 `legacy/react-native`에 보관되어 있습니다.
+웹은 Vercel, DB는 Vercel Marketplace Neon을 사용합니다. 시간표는 집에 있는 미니PC 서버 firebat의 systemd 타이머가 매일 두 번 수집합니다(원주시 ITS가 해외 IP를 차단해 GitHub Actions를 쓰지 않습니다). 이전 React Native 구현은 `legacy/react-native`에 보관되어 있습니다.
 
 ## 로컬 실행
 
