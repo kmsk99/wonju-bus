@@ -13,6 +13,7 @@ import 'package:wonju_bus_flutter/features/home/home_screen.dart';
 import 'package:wonju_bus_flutter/features/routes/bus_detail_screen.dart';
 import 'package:wonju_bus_flutter/models/bus_models.dart';
 import 'package:wonju_bus_flutter/theme/app_theme.dart';
+import 'package:wonju_bus_flutter/utils/time_format.dart';
 import 'package:wonju_bus_flutter/widgets/favorite_cards.dart';
 import 'home_layout_test.dart' show repository;
 
@@ -220,7 +221,8 @@ void main() {
     await tester.pumpAndSettle();
     final card = tester.getRect(find.text('다음 출발'));
     expect(card.bottom, lessThan(568));
-    expect(find.textContaining('평일 시간표'), findsOneWidget);
+    // 실행 요일에 따라 평일·토요일·일요일 시간표가 달라진다.
+    expect(find.textContaining('${dayTypeName(DateTime.now())} 시간표'), findsOneWidget);
     expect(find.text(ko('시간표 기준이며 실시간 도착 정보가 아니에요.')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
