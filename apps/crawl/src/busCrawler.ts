@@ -224,6 +224,7 @@ export class WonjuBusCrawler {
 
     if (departureIdx === -1) departureIdx = 1;
     if (arrivalIdx === -1) arrivalIdx = 2;
+    if (headerNames.length === 3 && departureIdx === arrivalIdx) departureIdx = 1;
 
     const departureLabel =
       headerNames[departureIdx]?.replace(/발\s*$/, "").trim() || "출발지";
