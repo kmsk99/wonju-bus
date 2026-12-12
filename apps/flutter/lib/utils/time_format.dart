@@ -60,7 +60,8 @@ String dayLabel(DateTime date, {required int dayOffset}) {
 const staleScheduleDays = 10;
 
 bool isScheduleStale(DateTime? checkedAt, DateTime now) =>
-    checkedAt != null && now.difference(checkedAt).inDays > staleScheduleDays;
+    checkedAt != null &&
+    now.difference(checkedAt) > const Duration(days: staleScheduleDays);
 
 String monthDay(DateTime at) {
   final kst = koreaTime(at);

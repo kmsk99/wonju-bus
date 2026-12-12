@@ -11,7 +11,7 @@ const Map<String, String> terminalAliases = {
   '고속버스터미널': '터미널',
 };
 
-/// 공백 제거, 소문자, 전각 숫자·하이픈 정리, '번'/'버스' 제거.
+/// 공백 제거, 소문자, 전각 숫자·하이픈 정리, '버스'와 숫자·하이픈 뒤의 '번' 제거.
 String normalizeQuery(String input, {bool aliases = true}) {
   final buffer = StringBuffer();
   for (final rune in input.runes) {
@@ -30,7 +30,7 @@ String normalizeQuery(String input, {bool aliases = true}) {
   if (aliases && terminalAliases.containsKey(text)) {
     text = terminalAliases[text]!;
   }
-  return text.replaceAll('버스', '').replaceAll('번', '');
+  return text.replaceAll('버스', '').replaceAll(RegExp(r'(?<=[0-9-])번'), '');
 }
 
 final _suffix = RegExp(r'(공영정류장|정류장|종점)$');
