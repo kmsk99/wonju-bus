@@ -61,6 +61,7 @@ export async function loadTerminals(): Promise<string[]> {
       routes.get(name)!.add(parseBusFileName(bus.fileName!).routeNumber);
     }
   }
+  for (const name of Object.keys(routeCounts)) delete routeCounts[name];
   for (const [name, set] of routes) routeCounts[name] = set.size;
   return [...routes.keys()].sort((a, b) => routeCounts[b] - routeCounts[a] || a.localeCompare(b, 'ko'));
 }

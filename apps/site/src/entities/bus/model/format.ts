@@ -4,7 +4,7 @@ import { BusRouteInfo } from './types';
 
 /** 현재 분 안에 있는 출발까지 "곧 출발"로 취급하는 분 단위 차이(음수면 이미 출발). */
 export const minutesUntil = (at: number, now: number) => Math.ceil((at - now) / 60000) || 0;
-export const isUpcoming = (at: number, now: number) => minutesUntil(at, now) >= 0;
+export const isUpcoming = (at: number, now: number) => at >= now;
 
 export function clockLabel(time: string): string {
   const [h, m] = time.split(':').map(Number);
